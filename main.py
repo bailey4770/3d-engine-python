@@ -1,76 +1,72 @@
-import numpy as np
-import pygame as pg
+import pygame
 import sys
-from objects import Cube
 from camera import Camera
+from objects import Triangle
+import numpy as np
 
-pg.init()
+pygame.init()
 
-WIDTH, HEIGHT = 800, 600
-SCREEN_CENTRE_X = WIDTH / 2
-SCREEN_CENTRE_Y = HEIGHT / 2
-SCREEN = pg.display.set_mode((WIDTH, HEIGHT))
+WIDTH = 800
+HEIGHT = 600
+ASPECT_RATIO = HEIGHT / WIDTH
+WINDOW = pygame.display.set_mode((WIDTH, HEIGHT))
 
-
-camera = Camera(np.array([1.0, 0.0, -3.0]), 300, 0.02)
-light_source = np.array([0.0, 0.0, -3.0])
-cube_vertexes = np.array(
-    [
-        [2, 2, 2],
-        [4, 2, 2],
-        [2, 4, 2],
-        [4, 4, 2],
-        [2, 2, 4],
-        [4, 2, 4],
-        [2, 4, 4],
-        [4, 4, 4],
-    ]
+camera = Camera(
+    pos=np.array((0.0, 0.0, -5.0)),
+    fov=1.6,
+    near_plane=0.1,
+    far_plane=10,
+    aspect_ratio=ASPECT_RATIO,
 )
-cube1 = Cube(cube_vertexes)
+triangle1 = Triangle(
+    np.array((2.0, 4.0, 2.0)), np.array((2.0, 2.0, 2.0)), np.array((4.0, 2.0, 4.0))
+)
+
+
+def project_vertex(vertex, camera):
+    # convert points from world space to camera space
+    vector_to_camera: np.ndarray = vertex - camera.pos
+    # append w value. points must have homogenous 4D coordinates for matrix multiplication
+    vector_to_camera = np.append(vector_to_camera, 1.0)
+
+    # multiply point by perspective matrix
+    vertex_clip_space = camera.perspective_matrix @ vector_to_camera
+
+    # perspective divide
+    if vertex_clip_space[3] == 0:
+        vertex_clip_space[3] = 0.0001  # Prevent division by zero
+    ndc = vertex_clip_space[:3] / vertex_clip_space[3]  # divide
+    # Frustum clipping: Only draw if inside NDC cube
+    if not (-1 <= ndc[0] <= 1 and -1 <= ndc[1] <= 1 and -1 <= ndc[2] <= 1):
+        return None
+
+    # NDC to screen
+    x = int((ndc[0] + 1) * 0.5 * WIDTH)
+    y = int((1 - ndc[1]) * 0.5 * HEIGHT)
+    return (x, y)
+
 
 running = True
-show_edges = False
-show_vertexes = False
-
 while running:
-    for event in pg.event.get():
-        if event.type == pg.QUIT:
+    for event in pygame.event.get():
+        if event.type == pygame.QUIT:
             running = False
 
-        if event.type == pg.KEYDOWN:
-            if event.key == pg.K_e:
-                show_edges = not show_edges
-            if event.key == pg.K_v:
-                show_vertexes = not show_vertexes
+    keys = pygame.key.get_pressed()
+    camera.movement_controls(keys)
 
-    keys = pg.key.get_pressed()
-    # handle camera movement
-    if keys[pg.K_w]:  # increase z value
-        camera.pos[2] += camera.speed
-    if keys[pg.K_a]:  # decrease x value
-        camera.pos[0] -= camera.speed
-    if keys[pg.K_s]:  # decrease z value
-        camera.pos[2] -= camera.speed
-    if keys[pg.K_d]:  # increase x value
-        camera.pos[0] += camera.speed
-    if keys[pg.K_LSHIFT]:  # decrease y value
-        camera.pos[1] -= camera.speed
-    if keys[pg.K_SPACE]:  # increase y value
-        camera.pos[1] += camera.speed
+    WINDOW.fill((0, 0, 0))
+    points2d = []
 
-    SCREEN.fill((0, 0, 0))
+    for vertex in [triangle1.a, triangle1.b, triangle1.c]:
+        point = project_vertex(vertex, camera)
+        if point is not None:
+            points2d.append(point)
 
-    cube1.render(
-        SCREEN,
-        camera,
-        SCREEN_CENTRE_X,
-        SCREEN_CENTRE_Y,
-        light_source,
-        show_edges,
-        show_vertexes,
-    )
+    if len(points2d) == 3:
+        pygame.draw.polygon(WINDOW, (255, 0, 0), points2d)
 
-    pg.display.update()
+    pygame.display.flip()
 
-pg.quit()
+pygame.quit()
 sys.exit()
