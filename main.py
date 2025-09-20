@@ -13,13 +13,13 @@ WINDOW = pygame.display.set_mode((WIDTH, HEIGHT))
 
 camera = Camera(
     pos=np.array((0.0, 0.0, -5.0)),
-    fov=1.6,
+    fov=1.6,  # in radians, roughly 90 degrees
     near_plane=0.1,
-    far_plane=10,
+    far_plane=50,
     aspect_ratio=ASPECT_RATIO,
 )
 triangle1 = Triangle(
-    np.array((2.0, 4.0, 2.0)), np.array((2.0, 2.0, 2.0)), np.array((4.0, 2.0, 4.0))
+    np.array((2.0, 4.0, 2.0)), np.array((4.0, 2.0, 2.0)), np.array((2.0, 2.0, 4.0))
 )
 
 
@@ -32,9 +32,10 @@ def project_vertex(vertex, camera):
     # multiply point by perspective matrix
     vertex_clip_space = camera.perspective_matrix @ vector_to_camera
 
-    # perspective divide
-    if vertex_clip_space[3] == 0:
-        vertex_clip_space[3] = 0.0001  # Prevent division by zero
+    # check object is inside near/far planes
+    if not (camera.near_plane <= vertex_clip_space[3] <= camera.far_plane):
+        return None  # outside viewing frustum
+
     ndc = vertex_clip_space[:3] / vertex_clip_space[3]  # divide
     # Frustum clipping: Only draw if inside NDC cube
     if not (-1 <= ndc[0] <= 1 and -1 <= ndc[1] <= 1 and -1 <= ndc[2] <= 1):
