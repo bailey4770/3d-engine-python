@@ -1,0 +1,11 @@
+
+{
+  "include": ["."],
+  "venvPath": ".",
+  "venv": "venv",
+  "pythonVersion": "3.13.7",
+  "typeCheckingMode": "basic",
+  "reportUnannotatedClassAttribute": "none",
+  "reportMissingTypeStubs": false
+}
+
