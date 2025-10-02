@@ -12,7 +12,7 @@ class Camera:
     far_plane: float  # Far clipping plane
     aspect_ratio: float  # Aspect ratio
 
-    movement_speed: float = 0.01  # Movement speed
+    movement_speed: float = 0.03  # Movement speed
     perspective_matrix: np.ndarray = field(init=False)
 
     def __post_init__(self):

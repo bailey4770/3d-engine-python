@@ -1,8 +1,16 @@
 import pygame
 import sys
 from camera import Camera
-from objects import Triangle
+from renderer import render_triangle
 import numpy as np
+from dataclasses import dataclass
+
+
+@dataclass
+class Mesh:
+    vertices: np.ndarray
+    faces: np.ndarray
+
 
 pygame.init()
 
@@ -11,15 +19,6 @@ HEIGHT = 600
 ASPECT_RATIO = HEIGHT / WIDTH
 WINDOW = pygame.display.set_mode((WIDTH, HEIGHT))
 
-PLANES = [
-    (1, 0, 0, 1),  # left
-    (-1, 0, 0, 1),  # right
-    (0, 1, 0, 1),  # bottom
-    (0, -1, 0, 1),  # top
-    (0, 0, 1, 1),  # near
-    (0, 0, -1, 1),  # far
-]
-
 camera = Camera(
     pos=np.array((0.0, 0.0, -5.0)),
     fov=1.6,  # in radians, roughly 90 degrees
@@ -27,71 +26,53 @@ camera = Camera(
     far_plane=50,
     aspect_ratio=ASPECT_RATIO,
 )
-triangle1 = Triangle(
-    np.array((2.0, 4.0, 2.0)), np.array((4.0, 2.0, 2.0)), np.array((2.0, 2.0, 4.0))
+light_source = np.array((0.0, 20.0, 0.0))
+
+cubes = []
+vertices = np.array(
+    [
+        [1.0, 0.0, 1.0],
+        [6.0, 0.0, 1.0],
+        [6.0, 5.0, 1.0],
+        [1.0, 5.0, 1.0],
+        [1.0, 0.0, 6.0],
+        [6.0, 0.0, 6.0],
+        [6.0, 5.0, 6.0],
+        [1.0, 5.0, 6.0],
+    ],
+    dtype=np.float32,
 )
+faces = np.array(
+    [
+        [0, 1, 2],
+        [0, 2, 3],
+        [5, 4, 7],
+        [5, 7, 6],
+        [1, 5, 6],
+        [1, 6, 2],
+        [4, 0, 3],
+        [4, 3, 7],
+        [3, 2, 6],
+        [3, 6, 7],
+        [4, 5, 1],
+        [4, 1, 0],
+    ],
+    dtype=np.int32,
+)
+cubes.append(Mesh(vertices, faces))
 
 
-def find_clip_space(vertex, camera):
-    # convert points from world space to camera space
-    vector_to_camera: np.ndarray = vertex - camera.pos
-    # append w value. points must have homogenous 4D coordinates for matrix multiplication
-    vector_to_camera = np.append(vector_to_camera, 1.0)
+def back_culling(triangle, camera):
+    v0, v1, v2 = triangle
+    to_camera = v0 - camera.pos
 
-    # multiply point by perspective matrix
-    vertex_clip_space = camera.perspective_matrix @ vector_to_camera
-    return vertex_clip_space
+    normal = np.cross(v2 - v0, v1 - v0)
+    dot = np.dot(normal, to_camera)
 
-
-def clip_triangle_against_frustum(verticies):
-    def intersect(v1, v2, plane):
-        A, B, C, D = plane
-
-        def p(v):
-            return A * v[0] + B * v[1] + C * v[2] + D * v[3]
-
-        p1 = p(v1)
-        p2 = p(v2)
-        t = p1 / (p1 - p2)
-        return v1 + t * (v2 - v1)
-
-    def inside(v, plane):
-        A, B, C, D = plane
-        return (A * v[0] + B * v[1] + C * v[2] + D * v[3]) >= 0
-
-    output_verticies = verticies
-    for plane in PLANES:
-        input_verticies = output_verticies
-        output_verticies = []
-
-        if not input_verticies:
-            break  # All vertices are outside the frustum
-
-        for i in range(len(input_verticies)):
-            v1 = input_verticies[i]
-            v2 = input_verticies[(i + 1) % len(input_verticies)]
-            v1_inside = inside(v1, plane)
-            v2_inside = inside(v2, plane)
-
-            if v1_inside and v2_inside:
-                output_verticies.append(v2)
-            elif v1_inside and not v2_inside:
-                output_verticies.append(intersect(v1, v2, plane))
-            elif not v1_inside and v2_inside:
-                output_verticies.append(intersect(v1, v2, plane))
-                output_verticies.append(v2)
-            # if both are outside, do nothing
-
-    return output_verticies
-
-
-def project_vertex(vertex_clip_space, camera):
-    ndc = vertex_clip_space[:3] / vertex_clip_space[3]  # divide
-
-    # NDC to screen
-    x = int((ndc[0] + 1) * 0.5 * WIDTH)
-    y = int((1 - ndc[1]) * 0.5 * HEIGHT)
-    return (x, y)
+    if dot < 0:
+        return True  # Triangle is facing the camera
+    else:
+        return False
 
 
 running = True
@@ -104,22 +85,17 @@ while running:
     camera.movement_controls(keys)
 
     WINDOW.fill((0, 0, 0))
-    verticies_clip_space = []
 
-    for vertex in triangle1.vertices:
-        verticies_clip_space.append(find_clip_space(vertex, camera))
+    for cube in cubes:
+        for f in cube.faces:
+            v0, v1, v2 = [cube.vertices[i] for i in f]
+            if back_culling((v0, v1, v2), camera):
+                render_triangle(
+                    (v0, v1, v2), camera, WIDTH, HEIGHT, WINDOW, light_source
+                )
 
-    # determine polygon clipping in clip space
-    verticies_clipped = clip_triangle_against_frustum(verticies_clip_space)
-
-    if verticies_clipped:
-        points2d = []
-        for vertex in verticies_clipped:
-            point = project_vertex(vertex, camera)
-            if point is not None:
-                points2d.append(point)
-        if len(points2d) >= 3:
-            pygame.draw.polygon(WINDOW, (255, 0, 0), points2d)
+    # print("Triangle 1 dot product: ", np.dot(triangles[1].vertices[0], light_source))
+    # print("Triangle 2 dot product: ", np.dot(triangles[2].vertices[0], light_source))
 
     pygame.display.flip()
 
