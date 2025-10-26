@@ -6,6 +6,12 @@ import numpy as np
 from dataclasses import dataclass
 
 
+"""
+Right-handed coordinate system
+all coordinates are written in (x, y, z) format
+"""
+
+
 @dataclass
 class Mesh:
     vertices: np.ndarray
@@ -62,6 +68,61 @@ faces = np.array(
 cubes.append(Mesh(vertices, faces))
 
 
+icospheres = []
+
+a = 0.525731112119134
+golden_ratio = 1.618033988749
+c = a * golden_ratio
+size_factor = 10
+a *= size_factor
+c *= size_factor
+centre = [10.0, 10.0, 10.0]
+ico_vertices = np.array(
+    [
+        [-c, -a, 0.0],
+        [c, -a, 0.0],
+        [c, a, 0.0],
+        [-c, a, 0.0],  # front
+        [0.0, -c, -a],
+        [0.0, c, -a],
+        [0.0, c, a],
+        [0.0, -c, a],  # right
+        [-a, 0.0, -c],
+        [-a, 0.0, c],
+        [a, 0.0, c],
+        [a, 0.0, -c],  # top
+    ]
+)
+ico_vertices += centre
+# faces correctly drawn. do not alter order of vertices, this is important for back culling. order of faces is irrelevant
+ico_faces = np.array(
+    [
+        [10, 9, 6],
+        [9, 10, 7],
+        [1, 7, 10],
+        [2, 1, 10],
+        [10, 6, 2],
+        [7, 0, 9],
+        [0, 3, 9],
+        [3, 6, 9],
+        [3, 5, 6],
+        [2, 6, 5],
+        [0, 7, 4],
+        [1, 4, 7],
+        [11, 4, 1],
+        [11, 8, 4],
+        [8, 11, 5],
+        [11, 2, 5],
+        [0, 4, 8],
+        [0, 8, 3],
+        [8, 5, 3],
+        [1, 2, 11],
+    ]
+)
+
+icospheres.append(Mesh(ico_vertices, ico_faces))
+
+
 def back_culling(triangle, camera):
     v0, v1, v2 = triangle
     to_camera = v0 - camera.pos
@@ -93,9 +154,13 @@ while running:
                 render_triangle(
                     (v0, v1, v2), camera, WIDTH, HEIGHT, WINDOW, light_source
                 )
-
-    # print("Triangle 1 dot product: ", np.dot(triangles[1].vertices[0], light_source))
-    # print("Triangle 2 dot product: ", np.dot(triangles[2].vertices[0], light_source))
+    for icosphere in icospheres:
+        for f in icosphere.faces:
+            v0, v1, v2 = [icosphere.vertices[i] for i in f]
+            if back_culling((v0, v1, v2), camera):
+                render_triangle(
+                    (v0, v1, v2), camera, WIDTH, HEIGHT, WINDOW, light_source
+                )
 
     pygame.display.flip()
 
