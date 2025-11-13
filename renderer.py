@@ -43,7 +43,9 @@ def _clip_triangle_against_frustum(verticies):
 
         for i in range(len(input_verticies)):
             v1 = input_verticies[i]
-            v2 = input_verticies[(i + 1) % len(input_verticies)]
+            v2 = input_verticies[
+                (i + 1) % len(input_verticies)
+            ]  # this wraps around, so the final item pairs with the first
             v1_inside = inside(v1, plane)
             v2_inside = inside(v2, plane)
 
